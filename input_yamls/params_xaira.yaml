@@ -20,11 +20,8 @@ nt_label: "Non-Targeting"
 dataset_type: paired_guide
 min_kd_pairs: 1
 
-seed_length: 5
-
 n_top_features: 5000
 n_neighbors: 20
-umap_min_dist: 0.1
 
 kd_lfc_thresh: 0.5
 log2fc_pseudocount: 0.01
