@@ -25,13 +25,9 @@ nt_label: "NTC"
 dataset_type: single_guide
 min_kd_pairs: 1
 
-# Seed parameters
-seed_length: 5
-
-# Neighbour / UMAP parameters
+# Neighbour parameters
 n_top_features: 5000
 n_neighbors: 20
-umap_min_dist: 0.1
 
 # Knockdown detection thresholds
 kd_lfc_thresh: 0.5   # ~2-fold change

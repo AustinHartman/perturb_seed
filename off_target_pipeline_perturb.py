@@ -57,7 +57,6 @@ def load_params(yaml_path: Path) -> dict:
     p.setdefault("guide_filter_val", None)
     p.setdefault("dataset_type", "single_guide")
     p.setdefault("min_kd_pairs", 1)
-    p.setdefault("seed_length", 10)
     p.setdefault("n_top_features", 1_000)
     p.setdefault("n_neighbors", 30)
     p.setdefault("kd_lfc_thresh", 1.0)
