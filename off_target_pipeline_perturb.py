@@ -75,6 +75,7 @@ P: dict = {}
 CHUNK_SIZE = 250_000 # num cells per chunk when streaming h5ad into memory
 NPCS = 100 # num PCs for guide neighborhood detection
 RC_MAP = str.maketrans("ACGTacgt", "TGCAtgca") # dict for rev comping DNA sequences
+NT_STD_FLOOR = 1e-6 # features with NTC cell-level std below this have no usable noise estimate
 _TSS_MAP: dict | None = None
 
 
@@ -259,8 +260,41 @@ def compute_neighbors_perturb(pb_guide: pd.DataFrame, pb_gene: pd.DataFrame, obs
     )
     feat_cols = [c for c in pb_guide.columns if not c.startswith("_")]
     nt_mean = pb_gene.loc[nt_label, feat_cols].values.astype(np.float64)
-    feat_std = pb_gene[feat_cols].std(axis=0).values
-    feat_std = np.where(feat_std == 0, 1e-9, feat_std)
+
+    # Per-feature scale factor: the standard deviation of log-normalized
+    # expression across individual non-targeting control *cells*, computed in
+    # compute_pseudobulk() and carried in var["std"].  Dividing by it puts every
+    # fingerprint coordinate in units of NTC measurement noise, so the variance
+    # of a feature across gene-level pseudobulks becomes a signal-to-noise
+    # ratio and is a meaningful basis for selecting the top features.
+    #
+    # The scale factor must be an estimate of noise that is INDEPENDENT of the
+    # pseudobulks being ranked.  Scaling by pb_gene[feat_cols].std(axis=0) (the
+    # std across the same gene pseudobulks) is circular: for every feature it
+    # forces var(fingerprint) to
+    #     var_{non-NT}(x) / var_{all}(x) = (N-1)/(N-2) * [1 - N*z^2/(N-1)^2],
+    # where z is the standardized distance of the NT row from the across-gene
+    # mean and N the number of gene pseudobulks.  That is a strictly decreasing
+    # function of |z| alone, so nlargest() ranks features purely by how close
+    # the NT row sits to the centre and retains no information about a feature's
+    # actual spread across perturbations.
+    if "std" not in var.columns:
+        raise KeyError(
+            "var is missing the 'std' column (per-feature std across NTC cells); "
+            "it is produced by compute_pseudobulk()"
+        )
+    feat_std = var.loc[feat_cols, "std"].values.astype(np.float64)
+
+    # Features with no usable NTC variance estimate (never detected in an NTC
+    # cell, so std == 0 and stored as the 1e-9 sentinel) cannot be put on an
+    # SNR scale; they are given a neutral scale of 1 and excluded from the
+    # top-feature pool rather than being allowed to divide by ~0.
+    usable = np.isfinite(feat_std) & (feat_std > NT_STD_FLOOR)
+    feat_std = np.where(usable, feat_std, 1.0)
+    n_unusable = int((~usable).sum())
+    if n_unusable:
+        print(f"  {n_unusable:,} features have no NTC expression variance "
+              f"and are excluded from feature selection", flush=True)
 
     # fp stands for "fingerprint" borrowing from Grabski et al
     # intuition is that we are most interested in transcriptional shift from baseline
@@ -274,8 +308,11 @@ def compute_neighbors_perturb(pb_guide: pd.DataFrame, pb_gene: pd.DataFrame, obs
     fp_gene_for_var = (pd.DataFrame(fp_gene_vals, index=pb_gene.index, columns=feat_cols)
                        .drop(index=nt_label, errors="ignore")
                        .fillna(0))
-    feat_var = fp_gene_for_var.var(axis=0)
+    feat_var = fp_gene_for_var.var(axis=0)[usable]
     top_feats = feat_var.nlargest(n_top_features).index
+    print(f"  Selected {len(top_feats):,} of {len(feat_cols):,} features "
+          f"(SNR range {feat_var[top_feats].min():.3g}–{feat_var[top_feats].max():.3g}, "
+          f"median of all usable {feat_var.median():.3g})", flush=True)
     fp_sub = fp_df[top_feats].values.astype(np.float64)
 
     guide_ids = fp_df.index.tolist()
