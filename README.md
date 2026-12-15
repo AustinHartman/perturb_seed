@@ -56,7 +56,7 @@ All analyses described in the preprint were performed on a GCP machine with 256 
 ## Usage
 
 ```bash
-python off_target_pipeline_perturb.py --yaml input_yamls/params_replogle.yaml
+python off_target_pipeline_perturb.py --params input_yamls/params_replogle.yaml
 ```
 
 Each YAML file specifies the input h5ad AnnData object, sgRNA library, reference genome paths, and other parameters.
